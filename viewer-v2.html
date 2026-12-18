@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task world</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #050a1a; overflow: hidden; font: 14px/1.4 system-ui, sans-serif; color: #cfe0ff; }
+  canvas { display: block; }
+  #bar { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; }
+  #bar button { background: rgba(20, 35, 80, .7); color: #dfeaff; border: 1px solid rgba(160, 190, 255, .35); border-radius: 999px; padding: 8px 14px; cursor: pointer; font: inherit; }
+  #bar button:hover { background: rgba(40, 70, 150, .8); }
+  #note { position: fixed; left: 16px; top: 14px; opacity: .7; }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+} }</script>
+</head>
+<body>
+<div id="note">Drag to look around, scroll to zoom</div>
+<div id="bar"><button data-cam="Camera_Tree">Tree</button><button data-cam="Camera_Start">From the sky</button><button id="spin">Slow spin</button></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#0a1430', 0.0016);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 4000);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.75, 0.5, 0.62); composer.addPass(bloom); composer.addPass(new OutputPass());
+scene.add(new THREE.AmbientLight('#1a2a55', 0.6));
+const glowing = new Set(['Canopy', 'Stars', 'Core', 'Sun', 'Halo']);
+const cams = {}; let motes, spin = false;
+
+new GLTFLoader().load('world.glb', (g) => {
+  scene.add(g.scene);
+  g.scene.traverse((o) => {
+    if (o.isCamera) cams[o.name] = o;
+    if (!o.isMesh) return;
+    const swap = (m) => {
+      if (m.name === 'Sky') return new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false });
+      if (glowing.has(m.name)) return new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: !['Stars', 'Sun', 'Halo'].includes(m.name) });   // the sun and stars sit beyond the haze
+      const s = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+      if (m.name === 'Sand') {   // the sand lights itself with its own colours
+        s.emissive.set('#ffffff'); s.emissiveIntensity = 0.9; s.normalMap = m.normalMap; s.normalScale.set(1.4, 1.4); s.roughness = 0.95;
+        s.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb;'); };
+      }
+      return s;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
+    if (o.name === 'Motes') motes = o;
+  });
+  const sun = g.scene.getObjectByName('Sun'), fig = g.scene.getObjectByName('Figure');
+  const key = new THREE.DirectionalLight('#9fc2ff', 2.2); key.position.copy(sun.position); scene.add(key);
+  scene.add(new THREE.HemisphereLight('#7fa8ff', '#0a1430', 0.9));
+  const crown = new THREE.PointLight('#8cbfff', 6000, 180, 1.5); crown.position.set(0, 66, 0); scene.add(crown);   // above the crown top, clear of the wood   // soft blue from above, so the wood reads without a hot spot
+  for (let i = 1; i <= 26; i++) {   // one figure per finished task: 26 stand in for the preview
+    const s = g.scene.getObjectByName(`Spot_${String(i).padStart(2, '0')}`); if (!s) continue;
+    const f = fig.clone(); f.position.copy(s.position); f.quaternion.copy(s.quaternion); s.parent.add(f);
+  }
+  fig.visible = false;
+  go('Camera_Tree');
+});
+
+function go(name) {
+  const c = cams[name]; if (!c) return;
+  c.updateWorldMatrix(true, false); c.getWorldPosition(camera.position); camera.quaternion.copy(c.getWorldQuaternion(new THREE.Quaternion()));
+  camera.fov = c.fov; camera.updateProjectionMatrix();
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  controls.target.copy(camera.position).addScaledVector(dir, name === 'Camera_Tree' ? 100 : 400); controls.update();
+}
+document.querySelectorAll('[data-cam]').forEach((b) => b.onclick = () => go(b.dataset.cam));
+document.getElementById('spin').onclick = (e) => { spin = !spin; controls.autoRotate = spin; controls.autoRotateSpeed = 0.4; e.target.textContent = spin ? 'Stop' : 'Slow spin'; };
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime();
+  if (motes) motes.position.y = Math.sin(t * 0.4) * 0.6;   // the drifting lights breathe up and down
+  controls.update(); composer.render();
+});
+</script>
+</body>
+</html>

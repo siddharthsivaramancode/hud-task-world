@@ -1,0 +1,7 @@
+vendor/
+*.blend
+*.blend1
+world-v*.glb
+*.mp3
+*.m4a
+*.wav
