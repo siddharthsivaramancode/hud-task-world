@@ -5,3 +5,7 @@ world-v*.glb
 *.mp3
 *.m4a
 *.wav
+# personal: your repos, folders and notes (made by sync.mjs, stays on this computer)
+sync.json
+pet-backup-2026-12-18/
+fonts/

@@ -2,24 +2,47 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Task world</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #050a1a; overflow: hidden; font: 14px/1.4 system-ui, sans-serif; color: #cfe0ff; }
-  canvas { display: block; }
-  #bar { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; }
-  #bar button { background: rgba(20, 35, 80, .7); color: #dfeaff; border: 1px solid rgba(160, 190, 255, .35); border-radius: 999px; padding: 8px 14px; cursor: pointer; font: inherit; }
-  #bar button:hover { background: rgba(40, 70, 150, .8); }
-  #note { position: fixed; left: 16px; top: 14px; opacity: .7; }
+  @font-face { font-family: Stardom; src: url(fonts/stardom-400.woff2) format('woff2'); font-display: swap; }
+  @font-face { font-family: Satoshi; src: url(fonts/satoshi-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+  @font-face { font-family: Satoshi; src: url(fonts/satoshi-500.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+  @font-face { font-family: Satoshi; src: url(fonts/satoshi-700.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+  :root { --ink: #e8f1ff; --dim: #93a8cc; --glass: rgba(10, 18, 42, .62); --edge: rgba(150, 190, 255, .22); --cyan: #7fe6ff; --gold: #ffd27a; }
+  html, body { margin: 0; height: 100%; background: #050a1a; overflow: hidden; color: var(--ink); font: 15px/1.45 Satoshi, system-ui, sans-serif; }
+  canvas { display: block; touch-action: none; }
+  #day { position: fixed; left: 22px; top: 18px; pointer-events: none; text-shadow: 0 1px 12px rgba(0, 0, 0, .6); }
+  #day .when { font: 400 30px/1.1 Stardom, serif; letter-spacing: .01em; }
+  #day .line { color: var(--dim); font-weight: 500; margin-top: 4px; }
+  #label { position: fixed; pointer-events: none; padding: 4px 10px; border-radius: 999px; background: var(--glass); border: 1px solid var(--edge);
+           font-weight: 500; font-size: 13px; white-space: nowrap; transform: translate(-50%, -150%); opacity: 0; transition: opacity .15s; backdrop-filter: blur(8px); }
+  #card { position: fixed; left: 22px; bottom: 22px; width: min(340px, calc(100vw - 44px)); padding: 18px 20px; border-radius: 18px; background: var(--glass);
+          border: 1px solid var(--edge); backdrop-filter: blur(14px); transform: translateY(12px); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+  #card.on { opacity: 1; transform: none; pointer-events: auto; }
+  #card h2 { margin: 0 0 2px; font: 400 26px/1.15 Stardom, serif; }
+  #card .kind { color: var(--dim); font-size: 13px; font-weight: 500; margin-bottom: 12px; }
+  #card .row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid rgba(150, 190, 255, .1); }
+  #card .row span:first-child { color: var(--dim); }
+  #card .needs { color: var(--gold); font-weight: 500; margin-top: 10px; }
+  #card ul { margin: 6px 0 0; padding-left: 18px; }
+  #card .acts { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  #card a, #card button { font: 500 14px Satoshi, sans-serif; color: var(--ink); text-decoration: none; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center;
+          border-radius: 999px; border: 1px solid var(--edge); background: rgba(127, 230, 255, .08); cursor: pointer; }
+  #card a:hover, #card button:hover { background: rgba(127, 230, 255, .18); }
+  #close { position: absolute; right: 10px; top: 10px; width: 40px; height: 40px; padding: 0 !important; justify-content: center; border: 0 !important; background: none !important; font-size: 20px !important; color: var(--dim) !important; }
+  #views { position: fixed; right: 18px; bottom: 18px; display: flex; gap: 8px; }
+  #views button { font: 500 13px Satoshi, sans-serif; color: var(--ink); min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--edge); background: var(--glass); cursor: pointer; backdrop-filter: blur(8px); }
+  @media (max-width: 600px) { #day .when { font-size: 24px; } #views { top: 18px; bottom: auto; right: 12px; } }
 </style>
-<script type="importmap">{ "imports": {
-  "three": "./vendor/three/build/three.module.js",
-  "three/addons/": "./vendor/three/examples/jsm/"
-} }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }</script>
+<script src="pet/config.js"></script><script src="pet/art.js"></script><script src="pet/effects.js"></script>
 </head>
 <body>
-<div id="note">Drag to look around, scroll to zoom</div>
-<div id="bar"><button data-cam="Camera_Tree">Tree</button><button data-cam="Camera_Start">From the sky</button><button id="spin">Slow spin</button><button id="sockets">Limb sockets</button></div>
+<div id="day"><div class="when"></div><div class="line">Syncing…</div></div>
+<div id="label"></div>
+<div id="card" role="dialog" aria-live="polite"><button id="close" aria-label="Close">×</button><div id="cardBody"></div></div>
+<div id="views"><button data-v="tree">Tree</button><button data-v="sky">From above</button><button data-v="scout">Scout</button></div>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -28,72 +51,293 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 
+const V3 = THREE.Vector3, $ = (s) => document.querySelector(s);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------------------------------------------------------------- renderer, camera, glow
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
-document.body.appendChild(renderer.domElement);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2('#0a1430', 0.0016);
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 4000);
-const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 4; controls.maxDistance = 420;
 const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.75, 0.5, 0.62); composer.addPass(bloom); composer.addPass(new OutputPass());
-scene.add(new THREE.AmbientLight('#1a2a55', 0.6));
-const glowing = new Set(['Canopy', 'Glow', 'Veins', 'Stars', 'Core', 'Sun', 'Halo']);
-const cams = {}; let motes, spin = false;
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.85, 0.55, 0.55)); composer.addPass(new OutputPass());
+scene.add(new THREE.HemisphereLight('#7fa8ff', '#0a1430', 0.9));
 
-new GLTFLoader().load('world.glb', (g) => {
-  scene.add(g.scene);
-  g.scene.traverse((o) => {
-    if (o.isCamera) cams[o.name] = o;
-    if (!o.isMesh) return;
-    const swap = (m) => {
-      if (m.name === 'Sky') return new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide, fog: false })   // the dome's faces already point inward;
-      if (glowing.has(m.name)) return new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: !['Stars', 'Sun', 'Halo'].includes(m.name) });   // the sun and stars sit beyond the haze
-      if (m.name === 'Corona') return new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });   // adds light, hides nothing
-      if (m.name === 'Bark') return new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.86 });   // reuse this one for grown limbs
-      const s = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-      if (m.name === 'Sand') {   // the sand lights itself with its own colours
-        s.emissive.set('#ffffff'); s.emissiveIntensity = 0.9; s.normalMap = m.normalMap; s.normalScale.set(1.4, 1.4); s.roughness = 0.95;
-        s.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb;'); };
-      }
-      return s;
-    };
-    o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
-    if (o.name === 'Motes') motes = o;
-  });
-  const sun = g.scene.getObjectByName('Sun'), fig = g.scene.getObjectByName('Figure');
-  const key = new THREE.DirectionalLight('#9fc2ff', 2.2); key.position.copy(sun.position); scene.add(key);
-  scene.add(new THREE.HemisphereLight('#7fa8ff', '#0a1430', 0.9));
-  const crown = new THREE.PointLight('#8cbfff', 6000, 180, 1.5); crown.position.set(0, 66, 0); scene.add(crown);   // above the crown top, clear of the wood   // soft blue from above, so the wood reads without a hot spot
-  for (let i = 1; i <= 26; i++) {   // one figure per finished task: 26 stand in for the preview
-    const s = g.scene.getObjectByName(`Spot_${String(i).padStart(2, '0')}`); if (!s) continue;
-    const f = fig.clone(); f.position.copy(s.position); f.quaternion.copy(s.quaternion); s.parent.add(f);
+const [gltf, paths, sync] = await Promise.all([
+  new GLTFLoader().loadAsync('world.glb'),
+  fetch('paths.json').then((r) => r.json()),
+  fetch('sync.json', { cache: 'no-store' }).then((r) => r.json()).catch(() => ({ day: { line: 'Run node sync.mjs to sync', reports: [], needs: [] }, repos: [], notes: [], links: [] })),
+]);
+
+// ---------------------------------------------------------------- the world from Blender
+const W = gltf.scene; scene.add(W); const cams = {}; let sand;
+W.traverse((o) => {
+  if (o.isCamera) cams[o.name] = o;
+  if (!o.isMesh) return;
+  const swap = (m) => {
+    if (m.name === 'Sky') return new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+    if (m.name === 'Corona') return new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    if (m.name === 'Veins') return new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });   // a faint bed; the particles carry the light
+    if (['Glow', 'Stars', 'Core', 'Sun', 'Halo'].includes(m.name)) return new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: !['Stars', 'Sun', 'Halo'].includes(m.name) });
+    if (m.name === 'Bark') return new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.86, color: '#9fb4d8' });
+    const s = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    if (m.name === 'Sand') {
+      s.emissive.set('#ffffff'); s.emissiveIntensity = 0.9; s.normalMap = m.normalMap; s.normalScale.set(1.2, 1.2); s.roughness = 0.95;
+      s.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb;'); };
+    }
+    return s;
+  };
+  o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
+  if (o.name === 'Sand') sand = o;
+});
+const sun = W.getObjectByName('Sun'), figure = W.getObjectByName('Figure'), trunk = W.getObjectByName('Trunk'), motes = W.getObjectByName('Motes');
+figure.visible = false;
+const key = new THREE.DirectionalLight('#9fc2ff', 2.0); key.position.copy(sun.position); scene.add(key);
+W.updateMatrixWorld(true);
+const down = new THREE.Raycaster();
+function ground(x, z) { down.set(new V3(x, 300, z), new V3(0, -1, 0)); const h = down.intersectObject(sand)[0]; return h ? h.point.y : 0; }
+
+// ---------------------------------------------------------------- particles: everything that glows is light moving along a path
+const COLORS = { clients: new THREE.Color('#6fe9ff'), studio: new THREE.Color('#a58bff'), school: new THREE.Color('#7dffc4'), apps: new THREE.Color('#bcd4ff'),
+                 vein: new THREE.Color('#7fe6ff'), root: new THREE.Color('#5fc8ff'), gold: new THREE.Color('#ffd27a'), note: new THREE.Color('#ffe9b8') };
+const flows = [];   // each: resampled points, length, colour, how many particles, speed
+function addFlow(points, { color, density = 1, speed = 4, size = 1, owner = null, reverse = false, jitter = 0.08, bright = 1 }) {
+  let p = points.map((q) => (q.isVector3 ? q.clone() : new V3(...q)));
+  if (reverse) p.reverse();
+  const seg = [0]; for (let i = 1; i < p.length; i++) seg.push(seg[i - 1] + p[i].distanceTo(p[i - 1]));
+  const len = seg[seg.length - 1]; if (len < 0.5) return null;
+  const n = Math.max(8, Math.ceil(len / 0.4)), arr = new Float32Array(n * 3);   // resampled every 40 cm
+  for (let k = 0, i = 0; k < n; k++) {
+    const s = (k / (n - 1)) * len; while (i < seg.length - 2 && seg[i + 1] < s) i++;
+    const t = (s - seg[i]) / Math.max(1e-6, seg[i + 1] - seg[i]), a = p[i], b = p[i + 1];
+    arr[k * 3] = a.x + (b.x - a.x) * t; arr[k * 3 + 1] = a.y + (b.y - a.y) * t; arr[k * 3 + 2] = a.z + (b.z - a.z) * t;
   }
-  fig.visible = false;
-  const arrows = new THREE.Group(); arrows.visible = false; scene.add(arrows);   // where the repo limbs attach: +Y is the way each grows
-  g.scene.traverse((o) => { if (/^Socket_/.test(o.name)) { const p = o.getWorldPosition(new THREE.Vector3()), d = new THREE.Vector3(0, 1, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));
-    arrows.add(new THREE.ArrowHelper(d, p, o.name === 'Socket_01' ? 7 : 5, o.name === 'Socket_01' ? 0xffd27a : 0x9fd0ff, 1.2, 0.8)); } });
-  document.getElementById('sockets').onclick = () => { arrows.visible = !arrows.visible; };
-  go('Camera_Tree');
+  const f = { pts: arr, n, len, color, count: Math.max(2, Math.round(len * density)), speed, size, owner, jitter, bright, glow: 1 };
+  flows.push(f); return f;
+}
+
+// the veins up the trunk, the roots, the threads and the streams far out in the sand: all flow in toward the tree and up
+for (const f of paths.flows) {
+  const o = { vein: { color: COLORS.vein, density: 1.6, speed: 5, size: 1.1 }, root: { color: COLORS.root, density: 0.7, speed: 4, reverse: true },
+              thread: { color: COLORS.root, density: 0.55, speed: 2.5, size: 0.8, reverse: true }, stream: { color: COLORS.root, density: 0.12, speed: 5, size: 0.9, reverse: true, bright: 0.7 } }[f.kind];
+  const fl = addFlow(f.pts, o); if (fl && f.socket) fl.socket = f.socket;
+}
+
+// one limb per repo, oldest first from Socket_01: three filaments twisting round a curve, ending in the repo's light
+const sockets = paths.sockets.map((s) => ({ pos: new V3(...s.pos), dir: new V3(...s.dir).normalize() }));
+const nodes = [];   // everything you can touch: repos, reports, Scout
+const repoNode = {};
+sync.repos.forEach((r, i) => {
+  let base, dir;
+  if (i < sockets.length) ({ pos: base, dir } = sockets[i]);
+  else { const host = nodes[i - sockets.length]; base = host.curve.getPoint(0.55); dir = host.curve.getTangent(0.55).add(new V3(0, 0.4, 0)).normalize(); }
+  const len = Math.min(26, 9 + 3.2 * Math.log2(1 + r.commits));
+  const out = new V3(dir.x, 0, dir.z).normalize();
+  const end = base.clone().addScaledVector(dir, len * 0.75).addScaledVector(out, len * 0.35).add(new V3(0, len * 0.25, 0));
+  const curve = new THREE.CubicBezierCurve3(base, base.clone().addScaledVector(dir, len * 0.4), end.clone().add(new V3(0, -len * 0.18, 0)).addScaledVector(out, -len * 0.1), end);
+  const col = COLORS[r.group] || COLORS.apps, node = { kind: 'repo', data: r, pos: end, curve, color: col, size: 1 + Math.min(1.6, Math.log10(1 + r.commits)), flows: [] };
+  const frame = curve.computeFrenetFrames(40, false);
+  for (let s = 0; s < 3; s++) {   // three twisting filaments
+    const pts = []; for (let k = 0; k <= 40; k++) {
+      const t = k / 40, a = s / 3 * Math.PI * 2 + t * 7, w = 0.45 * Math.sin(Math.PI * t) + 0.08;
+      pts.push(curve.getPoint(t).addScaledVector(frame.normals[k], Math.cos(a) * w).addScaledVector(frame.binormals[k], Math.sin(a) * w));
+    }
+    node.flows.push(addFlow(pts, { color: col, density: 2.2, speed: 3 + r.recent * 0.15, size: 1, owner: node }));
+  }
+  if (r.recent) node.flows.push(addFlow(curve.getPoints(40), { color: COLORS.gold, density: 0.25 * r.recent, speed: 7, size: 1.5, owner: node, jitter: 0.25 }));   // recent commits: gold sparks racing up
+  const sock = Math.min(i, sockets.length - 1) + 1;   // its vein up the trunk belongs to it too
+  if (i < sockets.length) { const vf = flows.find((f) => f.socket === sock); if (vf) node.flows.push(vf); }
+  nodes.push(node); repoNode[r.id] = node;
 });
 
-function go(name) {
-  const c = cams[name]; if (!c) return;
-  c.updateWorldMatrix(true, false); c.getWorldPosition(camera.position); camera.quaternion.copy(c.getWorldQuaternion(new THREE.Quaternion()));
-  camera.fov = c.fov; camera.updateProjectionMatrix();
-  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-  controls.target.copy(camera.position).addScaledVector(dir, name === 'Camera_Tree' ? 100 : 400); controls.update();
+// links like a note graph: projects in the same family joined by slow arcs of light
+const byGroup = {}; for (const n of nodes) (byGroup[n.data.group] ||= []).push(n);
+for (const g of Object.values(byGroup)) for (let i = 0; i + 1 < g.length; i++) {
+  const a = g[i].pos, b = g[i + 1].pos, mid = a.clone().lerp(b, 0.5).add(new V3(0, 3 + a.distanceTo(b) * 0.15, 0));
+  const f = addFlow(new THREE.QuadraticBezierCurve3(a, mid, b).getPoints(30), { color: g[i].color, density: 0.45, speed: 2, size: 0.7, bright: 0.6 });
+  if (f) { g[i].flows.push(f); g[i + 1].flows.push(f); }
 }
-document.querySelectorAll('[data-cam]').forEach((b) => b.onclick = () => go(b.dataset.cam));
-document.getElementById('spin').onclick = (e) => { spin = !spin; controls.autoRotate = spin; controls.autoRotateSpeed = 0.4; e.target.textContent = spin ? 'Stop' : 'Slow spin'; };
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
-const clock = new THREE.Clock();
-renderer.setAnimationLoop(() => {
-  const t = clock.getElapsedTime();
-  if (motes) motes.position.y = Math.sin(t * 0.4) * 0.6;   // the drifting lights breathe up and down
-  controls.update(); composer.render();
+
+// reports and notes stand on the sand as people; today's first and nearest. Each is linked to the projects it mentions.
+const spots = paths.spots.map((s) => new V3(...s.pos));
+const notes = [...sync.notes].sort((a, b) => (b.today - a.today) || (b.changed - a.changed));
+notes.forEach((nt, i) => {
+  const at = spots[i]; if (!at) return;
+  const f = figure.clone(); f.visible = true; f.position.copy(at); f.lookAt(0, at.y, 0); scene.add(f);
+  const head = at.clone().add(new V3(0, 2.3, 0)), col = nt.today ? COLORS.gold : COLORS.note;
+  const node = { kind: 'note', data: nt, pos: head, color: col, size: nt.today ? 1.3 : 0.9, flows: [] };
+  const toTree = []; for (let k = 0; k <= 30; k++) { const t = k / 30, x = at.x * (1 - t) * (1 + 0.04 * Math.sin(t * 9 + i)), z = at.z * (1 - t); toTree.push(new V3(x, ground(x, z) + 0.15, z)); }
+  const own = addFlow(toTree, { color: col, density: 0.9, speed: 3, size: 0.9 }); if (own) node.flows.push(own);   // a path of light from the person to the tree
+  for (const m of nt.mentions) { const rn = repoNode[m]; if (!rn) continue;
+    const mid = head.clone().lerp(rn.pos, 0.5).add(new V3(0, 8, 0));
+    const fl = addFlow(new THREE.QuadraticBezierCurve3(head, mid, rn.pos).getPoints(36), { color: col, density: 0.35, speed: 3.5, size: 0.75, bright: 0.55 });
+    if (fl) { node.flows.push(fl); rn.flows.push(fl); }
+  }
+  nodes.push(node);
 });
+
+// light drifting up the bark itself
+const flecks = new MeshSurfaceSampler(trunk).build(); const FLECK = 2200;
+
+// one Points cloud for all of it
+let N = FLECK; for (const f of flows) N += f.count;
+const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N), push = new Float32Array(N * 3);
+const who = new Int32Array(N), at = new Float32Array(N), seed = new Float32Array(N), home = new Float32Array(FLECK * 3);
+let k = 0;
+flows.forEach((f, fi) => { for (let j = 0; j < f.count; j++, k++) { who[k] = fi; at[k] = Math.random() * f.len; seed[k] = Math.random(); size[k] = f.size * (0.6 + Math.random() * 0.8); } });
+const tmp = new V3();
+for (let j = 0; j < FLECK; j++, k++) { flecks.sample(tmp); trunk.localToWorld(tmp); home.set([tmp.x, tmp.y, tmp.z], j * 3); who[k] = -1; seed[k] = Math.random(); size[k] = 0.5 + Math.random() * 0.5; }
+const geo = new THREE.BufferGeometry();
+geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
+geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+const pmat = new THREE.ShaderMaterial({
+  uniforms: { scale: { value: innerHeight * renderer.getPixelRatio() * 0.5 } },
+  vertexShader: `uniform float scale; attribute float aSize; attribute vec3 aColor; varying vec3 vC;
+    void main() { vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(aSize * 0.9 * scale / -mv.z, 1.5, 28.0); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vC; void main() { float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vC * a * a * 1.6, 1.0); }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+});
+window.__tw = { renderer, pmat, flows, nodes, get N() { return N; }, pos, col, camera, scene };
+const cloud = new THREE.Points(geo, pmat); cloud.frustumCulled = false; scene.add(cloud);
+
+// the lights you can touch
+const nodeGeo = new THREE.BufferGeometry(); const nPos = new Float32Array(nodes.length * 3 + 3), nCol = new Float32Array(nodes.length * 3 + 3), nSize = new Float32Array(nodes.length + 1);
+nodes.forEach((n, i) => { nPos.set([n.pos.x, n.pos.y, n.pos.z], i * 3); nSize[i] = 9 * n.size; });
+nodeGeo.setAttribute('position', new THREE.BufferAttribute(nPos, 3)); nodeGeo.setAttribute('aColor', new THREE.BufferAttribute(nCol, 3).setUsage(THREE.DynamicDrawUsage)); nodeGeo.setAttribute('aSize', new THREE.BufferAttribute(nSize, 1));
+const nodeCloud = new THREE.Points(nodeGeo, pmat); nodeCloud.frustumCulled = false; scene.add(nodeCloud);
+
+// ---------------------------------------------------------------- Scout: your pet lives here too
+const ART = window.PET_ART, CFG = window.PET_CONFIG;
+const petCanvas = document.createElement('canvas'); petCanvas.width = CFG.GRID_W * 4; petCanvas.height = CFG.GRID_H * 4;
+const petCtx = petCanvas.getContext('2d'); const petTex = new THREE.CanvasTexture(petCanvas);
+petTex.magFilter = THREE.NearestFilter; petTex.minFilter = THREE.NearestFilter; petTex.colorSpace = THREE.SRGBColorSpace;
+const scout = new THREE.Sprite(new THREE.SpriteMaterial({ map: petTex, transparent: true, fog: false, color: '#9a9a9a' })); scout.center.set(0.5, (CFG.GRID_H - CFG.GROUND_Y) / CFG.GRID_H);
+scout.scale.set(2.2 * CFG.GRID_W / CFG.GRID_H, 2.2, 1); scene.add(scout);
+const scoutGlow = new THREE.PointLight('#8fe8ff', 6, 9, 1.5); scene.add(scoutGlow);
+const clock = new THREE.Clock();
+const S = { at: new V3(9, 0, 12), to: null, mode: 'idle', since: 0, face: 1 };
+S.at.y = ground(S.at.x, S.at.z);
+const scoutNode = { kind: 'scout', pos: new V3(), color: new THREE.Color('#8fe8ff'), size: 0, flows: [] };
+function drawScout(t) {
+  const anim = CFG.ANIMATIONS[S.mode] || CFG.ANIMATIONS.idle, name = anim.frames[Math.floor(Math.max(0, t - S.since) * 1000 / anim.ms) % anim.frames.length];
+  if (!ART.frames[name]) return;
+  const key_ = name + S.face; if (drawScout.last === key_) return; drawScout.last = key_;
+  petCtx.clearRect(0, 0, petCanvas.width, petCanvas.height); petCtx.imageSmoothingEnabled = false; petCtx.save();
+  if (S.face < 0) { petCtx.translate(petCanvas.width, 0); petCtx.scale(-1, 1); }
+  petCtx.drawImage(ART.frames[name], 0, 0, petCanvas.width, petCanvas.height); petCtx.restore(); petTex.needsUpdate = true;
+}
+function setMode(m) { if (S.mode !== m) { S.mode = m; S.since = clock.getElapsedTime(); } }
+// Scout stands on a ring round the tree (clear of the trunk and the thick roots), under whatever you opened
+function scoutGo(target) { const d = new V3(target.x, 0, target.z); if (d.lengthSq() < 1) d.set(1, 0, 0);
+  const r = Math.min(18, Math.max(13, d.length() * 0.6)); d.normalize().multiplyScalar(r); S.to = new V3(d.x, ground(d.x, d.z), d.z); setMode('walk'); }
+
+// ---------------------------------------------------------------- the day, along the top
+const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+$('#day .when').textContent = days[new Date().getDay()]; $('#day .line').textContent = sync.day.line;
+
+// ---------------------------------------------------------------- touch: tap a light to open it; press and drag through the tree and the light parts round your finger
+const ray = new THREE.Raycaster(); ray.params.Points.threshold = 1.6; const ndc = new THREE.Vector2();
+let selected = null, hover = null, finger = null, downAt = null;
+function setRay(e) { ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(ndc, camera); }
+function pick(e) { setRay(e);
+  if (ray.intersectObject(scout)[0]) return scoutNode;
+  const hits = ray.intersectObject(nodeCloud).filter((h) => h.index < nodes.length);
+  return hits.length ? nodes[hits.sort((a, b) => a.distanceToRay - b.distanceToRay)[0].index] : null; }
+const el = renderer.domElement;
+el.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; setRay(e); finger = ray.ray.clone(); });
+el.addEventListener('pointermove', (e) => { setRay(e); if (downAt || e.pointerType === 'mouse') finger = ray.ray.clone(); if (e.pointerType === 'mouse' && !downAt) { hover = pick(e); showLabel(hover, e); } });
+el.addEventListener('pointerup', (e) => { if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 8) select(pick(e)); downAt = null; if (e.pointerType !== 'mouse') finger = null; });
+el.addEventListener('pointerleave', () => { finger = null; hover = null; showLabel(null); });
+function nameOf(n) { return n.kind === 'scout' ? 'Scout' : n.data.name; }
+function showLabel(n, e) { const l = $('#label'); if (!n) { l.style.opacity = 0; return; } l.textContent = nameOf(n); l.style.left = e.clientX + 'px'; l.style.top = e.clientY + 'px'; l.style.opacity = 1; }
+const ago = (t) => { if (!t) return 'never'; const d = (Date.now() - t) / 864e5; return d < 1 ? 'today' : d < 2 ? 'yesterday' : `${Math.round(d)} days ago`; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function select(n) {
+  selected = n; const card = $('#card'); if (!n) { card.classList.remove('on'); return; }
+  let h = '';
+  if (n.kind === 'repo') { const r = n.data, fam = { clients: 'Client site', studio: 'Athens Studio', school: 'School', apps: 'App' }[r.group];
+    h = `<h2>${esc(r.name)}</h2><div class="kind">${fam}, ${r.commits} commits</div>
+      <div class="row"><span>Last worked on</span><span>${ago(r.last)}</span></div><div class="row"><span>Last 2 weeks</span><span>${r.recent} commit${r.recent === 1 ? '' : 's'}</span></div>
+      ${r.needs.length ? `<div class="needs">Needs you: ${esc(r.needs.join(', '))}</div>` : ''}
+      <div class="acts">${r.remote ? `<a href="${esc(r.remote)}" target="_blank" rel="noopener">Open on GitHub</a>` : ''}<button data-copy="${esc(r.path)}">Copy folder path</button></div>`;
+  } else if (n.kind === 'note') { const t = n.data;
+    h = `<h2>${esc(t.name)}</h2><div class="kind">${t.today ? 'Report to read today' : 'Note'}, changed ${ago(t.changed)}</div>
+      <div class="row"><span>Mentions</span><span>${t.mentions.length ? esc(t.mentions.map((m) => m.split(':')[1]).join(', ')) : 'nothing linked'}</span></div>
+      <div class="acts"><button data-copy="${esc(t.path)}">Copy file path</button></div>`;
+  } else { const d = sync.day;
+    h = `<h2>Scout</h2><div class="kind">Your day</div><div class="row"><span>${esc(d.line)}</span></div>
+      ${d.reports.length ? `<div class="row"><span>Read</span><span>${esc(d.reports.map((r) => r.name).join(', '))}</span></div>` : ''}
+      ${d.needs.length ? `<div class="needs">Needs you</div><ul>${d.needs.map((x) => `<li>${esc(x.name)}: ${esc(x.why)}</li>`).join('')}</ul>` : ''}`;
+  }
+  $('#cardBody').innerHTML = h; card.classList.add('on');
+  card.querySelectorAll('[data-copy]').forEach((b) => b.onclick = () => navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; }));
+  if (n.kind !== 'scout') scoutGo(n.pos); else setMode('happy');
+}
+$('#close').onclick = () => select(null);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') select(null); });
+
+// ---------------------------------------------------------------- views
+function go(v) {
+  if (v === 'scout') { const out = new V3(S.at.x, 0, S.at.z).normalize();   // stand behind him, looking past him at the tree
+    controls.target.copy(S.at).add(new V3(0, 1.4, 0)); camera.position.copy(S.at).addScaledVector(out, 7).add(new V3(0, 0, 0)); camera.position.y = ground(camera.position.x, camera.position.z) + 2.6; return; }
+  const c = cams[v === 'sky' ? 'Camera_Start' : 'Camera_Tree']; c.getWorldPosition(camera.position);
+  controls.target.set(0, v === 'sky' ? 10 : 22, 0); camera.fov = 50; camera.updateProjectionMatrix();
+}
+document.querySelectorAll('#views button').forEach((b) => b.onclick = () => go(b.dataset.v));
+go('tree');
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); pmat.uniforms.scale.value = innerHeight * renderer.getPixelRatio() * 0.5; });
+
+// ---------------------------------------------------------------- every frame
+const c = new THREE.Color(), q = new V3(), closest = new V3();
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta()), t = clock.getElapsedTime(), pace = still ? 0.15 : 1;
+  // the chosen light and everything linked to it brighten; the rest dims
+  const lit = selected && selected.kind !== 'scout' ? new Set(selected.flows) : null;
+  for (const f of flows) f.glow += ((lit ? (lit.has(f) ? 1.8 : 0.22) : (hover && hover.flows.includes(f) ? 1.6 : 1)) - f.glow) * 0.1;
+  for (let i = 0; i < N; i++) {
+    const fi = who[i]; let b;
+    if (fi >= 0) {
+      const f = flows[fi]; at[i] = (at[i] + f.speed * dt * pace * (0.7 + seed[i] * 0.6)) % f.len;
+      const u = at[i] / f.len * (f.n - 1), j = Math.min(f.n - 2, u | 0), w = u - j, P = f.pts, o = j * 3;
+      const jx = Math.sin(t * 1.3 + seed[i] * 40) * f.jitter, jy = Math.cos(t * 1.1 + seed[i] * 31) * f.jitter;
+      pos[i * 3] = P[o] + (P[o + 3] - P[o]) * w + jx; pos[i * 3 + 1] = P[o + 1] + (P[o + 4] - P[o + 1]) * w + jy; pos[i * 3 + 2] = P[o + 2] + (P[o + 5] - P[o + 2]) * w - jx;
+      const head = Math.min(1, at[i] / f.len * 6) * Math.min(1, (f.len - at[i]) / 3);   // fade in at the start, out at the end
+      b = f.bright * f.glow * head * (0.55 + 0.45 * Math.sin(t * 3 + seed[i] * 50)); c.copy(f.color);
+    } else {   // flecks rising slowly up the bark and starting again
+      const h = i - (N - FLECK), rise = (t * 0.35 + seed[i] * 30) % 3;
+      pos[i * 3] = home[h * 3]; pos[i * 3 + 1] = home[h * 3 + 1] + rise; pos[i * 3 + 2] = home[h * 3 + 2];
+      b = 0.5 * Math.sin(rise / 3 * Math.PI) * (lit ? 0.4 : 1); c.copy(COLORS.vein);
+    }
+    // touch: the light parts round your finger and drifts back
+    if (finger) { q.set(pos[i * 3] + push[i * 3], pos[i * 3 + 1] + push[i * 3 + 1], pos[i * 3 + 2] + push[i * 3 + 2]);
+      finger.closestPointToPoint(q, closest); const d = closest.distanceTo(q);
+      if (d < 3) { q.sub(closest).normalize().multiplyScalar((3 - d) * 0.25); push[i * 3] += q.x; push[i * 3 + 1] += q.y; push[i * 3 + 2] += q.z; b *= 1.6; } }
+    push[i * 3] *= 0.93; push[i * 3 + 1] *= 0.93; push[i * 3 + 2] *= 0.93;
+    pos[i * 3] += push[i * 3]; pos[i * 3 + 1] += push[i * 3 + 1]; pos[i * 3 + 2] += push[i * 3 + 2];
+    col[i * 3] = c.r * b; col[i * 3 + 1] = c.g * b; col[i * 3 + 2] = c.b * b;
+  }
+  geo.attributes.position.needsUpdate = true; geo.attributes.aColor.needsUpdate = true;
+  nodes.forEach((n, i) => {
+    const on = selected === n || hover === n, dim = selected && !on && !(selected.flows || []).some((f) => n.flows.includes(f));
+    const b = (on ? 2.4 : dim ? 0.35 : 1.2) * (0.85 + 0.15 * Math.sin(t * 2 + i)); nCol.set([n.color.r * b, n.color.g * b, n.color.b * b], i * 3); });
+  nodeGeo.attributes.aColor.needsUpdate = true;
+  // Scout walks to whatever you opened, then waits there
+  if (S.to) { const d = S.to.clone().sub(S.at); d.y = 0; const L = d.length();
+    if (L < 0.3) { S.to = null; setMode('happy'); setTimeout(() => S.mode === 'happy' && setMode('idle'), 1500); }
+    else { const r = camera.matrixWorld.elements; S.face = (d.x * r[0] + d.z * r[2]) >= 0 ? 1 : -1; S.at.addScaledVector(d.normalize(), Math.min(L, dt * 7)); S.at.y = ground(S.at.x, S.at.z); } }
+  scout.position.copy(S.at); scoutNode.pos.copy(S.at).add(new V3(0, 1.2, 0)); scoutGlow.position.copy(S.at).add(new V3(0, 1.5, 0)); drawScout(t);
+  if (motes && !still) motes.position.y = Math.sin(t * 0.4) * 0.6;
+  controls.update(); composer.render();
+}
+renderer.setAnimationLoop(frame);
+window.__tw.frame = frame; window.__tw.select = (i) => select(i == null ? null : i < 0 ? scoutNode : nodes[i]); window.__tw.go = go;
 </script>
 </body>
 </html>

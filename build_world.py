@@ -1,4 +1,4 @@
-# Builds the task world (v5): a dark blue dusk over pale glowing sand, one colossal bare trunk whose limbs are
+# Builds the task world (v6): a dark blue dusk over pale glowing sand, one colossal bare trunk whose limbs are
 # grown in code from the user's GitHub repos (16 sockets), and one hooded figure (copied in code, one per finished task).
 # Run: blender -b --factory-startup -P build_world.py
 # Writes world.glb, world.blend and preview renders next to this file.
@@ -69,7 +69,7 @@ def height(x, y):
     w = x * WIND.x + y * WIND.y; c = -x * WIND.y + y * WIND.x
     ridge = 1 - abs(noise.noise(V((w * 0.016, c * 0.006, 2.2))))
     crest = ridge ** 4 * (3.5 + 2.5 * noise.noise(V((x * 0.004, y * 0.004, 9))))
-    small = noise.noise(V((x * 0.04, y * 0.04, 3.1))) * 0.9
+    small = noise.noise(V((x * 0.04, y * 0.04, 3.1))) * 0.3   # calm, clean dunes
     return (big + crest + small) * calm - max(0.0, d - 230) * 0.12   # the far edge sinks below the horizon
 
 def ripple(x, y):
@@ -101,7 +101,7 @@ def sand_col(v):
     lee = max(0.0, min(1.0, -slope * 1.6))           # the sheltered side of each crest falls into shadow
     lit = max(0.0, min(1.0, slope * 2.2))            # the windward face catches light
     mottle = 0.85 + 0.3 * noise.noise(V((x * 0.07, y * 0.07, 11)))
-    k = (0.035 + 0.4 * near ** 1.3 + 0.05 * lit) * mottle * (1 - 0.55 * lee)
+    k = (0.04 + 0.42 * near ** 1.2 + 0.06 * lit) * (0.9 + 0.1 * mottle) * (1 - 0.35 * lee)
     c = V((0.56, 0.69, 1.0)) * k + V((0.75, 0.88, 1.0)) * (rp ** 6) * (0.05 + 0.18 * near)
     return (*c, 1)
 colour(bm, sand_col)
@@ -323,10 +323,14 @@ def vein(j, z_end, target=None, from_t=0.5, b=1.0, fade=False):
     seed = random.random() * 50; c0 = neon(1.0)
     cols = [c0 * pulse(k / len(pts), seed, b) * ((1 - k / len(pts)) ** 1.5 if fade else 1) for k in range(len(pts))]
     veins.line(pts, rad, cols)
-for e in sockets:   # the groove nearest each socket carries its vein
+    FLOW.append({'kind': 'vein', 'socket': CUR_SOCKET[0], 'pts': [p.copy() for p in pts]})
+FLOW = []; CUR_SOCKET = [None]
+for si, e in enumerate(sockets):   # the groove nearest each socket carries its vein
+    CUR_SOCKET[0] = si + 1
     z = e.location.z; a = math.atan2(e.location.y - lean(z).y, e.location.x - lean(z).x)
     j = min(range(NS), key=lambda j: abs((groove(j, z) - a + math.pi) % math.tau - math.pi))
     vein(j, z, target=e.location, from_t=random.uniform(0.35, 0.6))
+CUR_SOCKET[0] = None
 for i in range(20):
     vein(random.randrange(NS), random.uniform(4, 21), from_t=random.uniform(0.15, 0.5), b=random.uniform(0.75, 1.0), fade=True)
 veins_o = veins.build('Trunk_Veins')
@@ -341,11 +345,13 @@ def creep(p, d, L, b, depth):
         pts.append(q); rad.append(0.05 * (1 - 0.6 * t) + 0.02); cols.append(neon(1) * pulse(t, seed, b) * (1 - 0.5 * t))
         if k == n: p = q
     rv.line(pts, rad, cols)
+    FLOW.append({'kind': 'thread', 'pts': [q.copy() for q in pts]})
     if depth < 1:
         for s in (-1, 1): creep(p, (d + V((-d.y, d.x, 0)) * s * 0.6).normalized(), L * 0.7, b * 0.7, depth + 1)
     else: thread_ends.append((p, d, b))
 for rp, rr in roots:
     seed = random.random() * 50; n = len(rp)
+    FLOW.append({'kind': 'root', 'pts': [p + UP * r * 0.97 for p, r in zip(rp, rr)]})
     rv.line([p + UP * r * 0.97 for p, r in zip(rp, rr)], [0.08] * n, [neon(1) * pulse(k / n, seed, 0.95) for k in range(n)])
     tipd = (rp[-1] - rp[-4]); tipd.z = 0; tipd.normalize()
     for _ in range(random.randint(3, 4)):
@@ -362,6 +368,7 @@ for p, d, b in thread_ends:
         q = q + d * 1.6; q.z = height(q.x, q.y) + 0.28
         pts.append(q.copy()); wid.append(0.26 * (1 - t) + 0.05); cols.append(neon(1) * pulse(t, seed, b) * (1 - t) ** 0.8)
     st.ribbon(pts, wid, cols)
+    FLOW.append({'kind': 'stream', 'pts': [q.copy() for q in pts]})
 st_o = st.build('Sand_Streams')
 
 # Threads: silk-fine strands of light hung in the air round the tree, and a few that drip down
@@ -571,10 +578,18 @@ cam_tree = cam('Camera_Tree', (26, -96, 7.5), (0, 0, 27), 22)
 
 # ---------- export ----------
 bpy.ops.object.select_all(action='DESELECT')
-for o in (sand, tree, veins_o, rv_o, st_o, th_o, far_o, sun, halo, corona, sky_o, motes, figure, cam_start, cam_tree, *spots, *sockets): o.select_set(True)
+for o in (sand, tree, veins_o, rv_o, sun, halo, corona, sky_o, motes, figure, cam_start, cam_tree, *spots, *sockets): o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'world.glb'), export_format='GLB', use_selection=True, export_cameras=True,
                           export_yup=True, export_apply=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_lights=False, export_image_format='JPEG', export_jpeg_quality=82, export_extras=True)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'world.blend'))
+# The paths light flows along, for particles in code. three.js coordinates: x, z, -y.
+import json
+def t3(v): return [round(v.x, 2), round(v.z, 2), round(-v.y, 2)]
+def mat_dir(e): d = e.matrix_world.to_quaternion() @ V((0, 0, 1)); return t3(d)
+json.dump({'flows': [{'kind': f['kind'], 'socket': f.get('socket'), 'pts': [t3(q) for q in f['pts']]} for f in FLOW],
+           'sockets': [{'name': e.name, 'pos': t3(e.location), 'dir': mat_dir(e), 'trunk_radius': e['trunk_radius']} for e in sockets],
+           'spots': [{'name': e.name, 'pos': t3(e.location)} for e in spots]},
+          open(os.path.join(OUT, 'paths.json'), 'w'), separators=(',', ':'))
 
 # ---------- previews: some figures standing about, haze, the sun behind the tree ----------
 for e in spots[:26]:
